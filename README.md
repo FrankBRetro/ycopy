@@ -143,7 +143,6 @@ do something with each.
 
 ```
 make            # build/YCOPY.PRG (68000, for every machine) and YCOPY.RSC
-make all-cpu    # also YCOPY030.PRG, YCOPY040.PRG and YCOPYCF.PRG
 make rsc        # the resource file, after changing rsc/
 make test       # tests on this machine; the port's use ../STREX/build
 ```
