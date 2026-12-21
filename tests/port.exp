@@ -1,0 +1,36 @@
+0 YCopy 0.7
+0 IDLE
+0 80 9 2 DD TOS
+0 /one two.st
+10
+There is a file with that name
+0
+0
+0
+0 MSA 80 9 2 DD TOS TESTDISK
+0 MSA 80 9 2 DD TOS TESTDISK
+0 1
+README.TXT 7
+0 125 4 0
+0
+10
+0 AUTO
+0 80 18 2
+10
+0 80 9 2
+0
+0 80 9 2 DD TOS
+0
+10
+Set a working folder first
+0
+10
+There is no disk in the drive
+0
+0 /GAMES001.MSA
+0 /GAMES001.MSA
+0 /GAMES002.MSA
+0 3
+5
+20
+0
