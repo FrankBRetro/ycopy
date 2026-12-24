@@ -106,6 +106,7 @@ int sys_mkdir(const char *p) { return mkdir(p, 0777); }
 long sys_free(const char *p) { (void)p; return -1; }
 int sys_onfloppy(const char *p) { return !strncmp(p, "/A/", 3); }
 int sys_fullpath(const char *p) { return p[0] == '/'; }
+int sys_namemax(const char *d) { (void)d; return 255; }
 long sys_random(void) { return rand() & 0xFFFFFF; }
 long sys_ms(void) { return clock() * 1000L / CLOCKS_PER_SEC; }
 

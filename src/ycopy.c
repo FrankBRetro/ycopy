@@ -429,6 +429,28 @@ static const char *base(const char *p)
     return s ? s + 1 : p;
 }
 
+/* a name short enough for an alert's line (24): the start, "..", and the
+ * end, so the extension still shows */
+static const char *shown(const char *path)
+{
+    static char t[2][25];
+    static int k;
+    const char *n = base(path);
+    size_t len = strlen(n);
+    k ^= 1;
+    if (len <= 24)
+    {
+        strcpy(t[k], n);
+    }
+    else
+    {
+        memcpy(t[k], n, 13);
+        strcpy(t[k] + 13, "..");
+        strcpy(t[k] + 15, n + len - 9);
+    }
+    return t[k];
+}
+
 static const char *letter(int dev) { return dev ? "B" : "A"; }
 
 static void notice(const char *s)       /* any text as an alert          */
@@ -511,7 +533,7 @@ static void finished(void)
 static int choose(int title, const char *mask, char *path, const char *name0)
 {
     static char p[PATHMAX + 32];
-    char name[64], *s;
+    char name[256], *s;                 /* long names: 256, as the path */
     short b = 0, ok;
     path_join(p, lastdir[0] ? lastdir : app, mask);
     strcpy(name, name0);
@@ -546,7 +568,7 @@ static int choose_new(int title, char *path, const char *name)
 static void start_new(void)             /* req.dst may be there          */
 {
     if (sys_exists(req.dst) == 1 && !cfg.overwrite)
-        alert_ask(2, if_replace, 0, 0, S_AL_OVER, base(req.dst));
+        alert_ask(2, if_replace, 0, 0, S_AL_OVER, shown(req.dst));
     else begin();
 }
 
@@ -556,19 +578,51 @@ static void ask_write(const char *path)
 {
     new_req(J_WRITE);
     strcpy(req.src, path);
-    alert_ask(2, if_first, 0, 0, S_AL_WRITE, base(path), letter(cfg.drive));
+    alert_ask(2, if_first, 0, 0, S_AL_WRITE, shown(path), letter(cfg.drive));
+}
+
+/* the image's name without its extension, for a folder or a file in dir:
+ * as it is where the drive takes long names, else 8.3 (letters, digits,
+ * _ and -; never NAME~1) */
+static void name_for(char *d, const char *image, const char *dir)
+{
+    const char *n = base(image), *e = strrchr(n, '.');
+    size_t len = e && e > n ? (size_t)(e - n) : strlen(n);
+    int max = sys_namemax(dir), k = 0;
+    if (max > 12)
+    {
+        if (len > 64)
+        {
+            len = 64;
+        }
+        memcpy(d, n, len);
+        d[len] = 0;
+        return;
+    }
+    for (; len > 0 && k < 8; n++, len--)
+    {
+        if ((*n >= 'A' && *n <= 'Z') || (*n >= 'a' && *n <= 'z') || (*n >= '0' && *n <= '9') ||
+            *n == '_' || *n == '-')
+        {
+            d[k++] = *n;
+        }
+    }
+    if (!k)
+    {
+        strcpy(d, "DISK");
+        return;
+    }
+    d[k] = 0;
 }
 
 static void extract(const char *path)
 {
-    char name[16], *s;
+    char name[68];
     new_req(J_EXTRACT);
     strcpy(req.src, path);
     if (!choose_folder(S_FS_INTO, req.dst)) return;
     /* into a folder with the image's name there */
-    strncpy(name, base(path), 8);
-    name[8] = 0;
-    if ((s = strchr(name, '.')) != 0) *s = 0;
+    name_for(name, path, req.dst);
     if (strlen(req.dst) + strlen(name) + 2 >= PATHMAX) return;
     strcat(req.dst, name);
     strcat(req.dst, "\\");
@@ -725,10 +779,9 @@ static void command(int c)              /* a button of the main window   */
     case M_CONVERT:
         new_req(J_CONVERT);
         if (!choose(S_FS_CONVERT, "*.*", req.src, "") || !base(req.src)[0]) break;
-        strncpy(t, base(req.src), 13);
-        t[13] = 0;
-        if (strrchr(t, '.')) *strrchr(t, '.') = 0;
-        t[8] = 0;
+        strcpy(path, req.src);          /* the other kind, beside it     */
+        strrchr(path, '\\')[1] = 0;
+        name_for(t, req.src, path);
         strcat(t, img_type(req.src) == IMG_MSA ? ".ST" : ".MSA");
         if (choose_new(S_FS_TO, req.dst, t)) start_new();
         break;
@@ -951,7 +1004,13 @@ int main(int argc, char **argv)
     wd_popup_tree = T_POPUP;
     colour_setup();
     wd_app_title = " YCopy ";
-    if (aes_global[0] >= 0x0400) shel_write(9, 1, 0, 0, 0);        /* AP_TERM is fine */
+    /* AES 4: AP_TERM is understood (bit 0), and long names from the file
+     * selector are fine (bit 8).  Not before: TOS 1.04 and 2.06 would
+     * start a program of that name when YCopy quits. */
+    if (aes_global[0] >= 0x0400)
+    {
+        shel_write(9, 0x0101, 0, 0, 0);
+    }
     if (aes_global[1] != 1) menu_register(apid, "  YCopy");
     menu = rs_tree(T_MENU);
     mainw = wd_open_icon(T_MAIN, " YCopy ", 0, main_exit, T_ICONIFY);
@@ -972,7 +1031,7 @@ int main(int argc, char **argv)
     port = rxs_open("YCOPY", apid, yc_command, 0);      /* YCOPY.1       */
     if (argc > 1 && strlen(argv[1]) < PATHMAX - 14 && img_type(argv[1])) {
         strcpy(given, argv[1]);         /* an image dropped on the icon  */
-        alert_ask(2, if_image, given, 0, S_AL_IMAGE, base(given));
+        alert_ask(2, if_image, given, 0, S_AL_IMAGE, shown(given));
     }
 
     loop();

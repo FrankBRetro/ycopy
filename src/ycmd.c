@@ -131,24 +131,55 @@ static long list_files(RxsResult *res)
     return give_list(res, ok);
 }
 
-static int cmp(const void *a, const void *b) { return strcmp((const char *)a, (const char *)b); }
+static int cmp(const void *a, const void *b)
+{
+    return strcmp(*(char *const *)a, *(char *const *)b);
+}
 
-/* the images in a folder, sorted, a line each: STREX can't list a folder */
+/* the images in a folder, sorted, a line each: STREX can't list a folder.
+ * Names may be long, with spaces and several dots. */
 #define MAXDIR 1000
-#define NAMELEN 64
 static long dir_images(char *dir, RxsResult *res)
 {
     static const char *const ext[] = { "ST", "MSA" };
-    char name[256], *names;
+    char name[256], **names;
     int i, r, n = 0, ok = 1;
-    if (!path_ok(dir) || sys_exists(dir) != 2) return fail(RXS_RC_ERROR, "No such folder (it needs a full path)");
-    names = malloc((size_t)MAXDIR * NAMELEN);
-    if (!names) return fail(RXS_RC_ERROR, "Not enough memory");
+    if (!path_ok(dir) || sys_exists(dir) != 2)
+    {
+        return fail(RXS_RC_ERROR, "No such folder (it needs a full path)");
+    }
+    names = malloc(MAXDIR * sizeof(char *));
+    if (!names)
+    {
+        return fail(RXS_RC_ERROR, "Not enough memory");
+    }
     for (i = 0; i < 2; i++)
+    {
         for (r = sys_dirfirst(dir, ext[i], name); r; r = sys_dirnext(name))
-            if (n < MAXDIR && strlen(name) < NAMELEN) strcpy(names + n++ * NAMELEN, name);
-    qsort(names, (size_t)n, NAMELEN, cmp);
-    for (i = 0; ok && i < n; i++) ok = add(names + i * NAMELEN);
+        {
+            if (n < MAXDIR && ok)
+            {
+                names[n] = malloc(strlen(name) + 1);
+                if (names[n])
+                {
+                    strcpy(names[n++], name);
+                }
+                else
+                {
+                    ok = 0;
+                }
+            }
+        }
+    }
+    qsort(names, (size_t)n, sizeof(char *), cmp);
+    for (i = 0; ok && i < n; i++)
+    {
+        ok = add(names[i]);
+    }
+    for (i = 0; i < n; i++)
+    {
+        free(names[i]);
+    }
     free(names);
     return give_list(res, ok);
 }

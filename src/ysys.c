@@ -204,7 +204,83 @@ int sys_fullpath(const char *p) { return p[0] && p[1] == ':' && p[2] == '\\'; }
 long sys_random(void) { return Random(); }
 long sys_ms(void) { return (long)(clock() * 1000L / CLOCKS_PER_SEC); }
 
+/* Dpathconf() says how long a name may be.  Plain TOS has no such call:
+ * then, and for anything up to 12, names there are 8.3. */
+int sys_namemax(const char *dir)
+{
+    char d[PATHMAX];
+    size_t n = strlen(dir);
+    long r;
+    if (n >= sizeof d)
+    {
+        return 12;
+    }
+    strcpy(d, dir);
+    if (n > 3 && d[n - 1] == '\\')
+    {
+        d[n - 1] = 0;
+    }
+    r = Dpathconf(d, 3);
+    if (r < 13)
+    {
+        return 12;
+    }
+    return r > 255 ? 255 : (int)r;
+}
+
+/* A folder is read with Dopendir() and Dreaddir(), which give long names;
+ * where there is no Dopendir() (plain TOS: EINVFN) with Fsfirst(), which
+ * only ever gives 8.3 names. */
+#define EINVFN (-32L)
+
 static _DTA dta;
+static long dirh;                       /* Dopendir()'s, or 0            */
+static char dirpath[PATHMAX];           /* the folder, ending in '\'     */
+static char dirext[8];
+
+static int ext_is(const char *name)
+{
+    const char *e = strrchr(name, '.');
+    const char *x = dirext;
+    if (!e)
+    {
+        return 0;
+    }
+    for (e++; *e && *x; e++, x++)
+    {
+        if ((*e | 32) != (*x | 32))
+        {
+            return 0;
+        }
+    }
+    return !*e && !*x;
+}
+
+static int dir_next_long(char *name)
+{
+    static char buf[4 + 256];
+    char path[PATHMAX + 16];
+    for (;;)
+    {
+        if (Dreaddir((short)sizeof buf, dirh, buf) != 0)
+        {
+            Dclosedir(dirh);
+            dirh = 0;
+            return 0;
+        }
+        if (!ext_is(buf + 4) || strlen(dirpath) + strlen(buf + 4) >= sizeof path)
+        {
+            continue;
+        }
+        strcpy(path, dirpath);
+        strcat(path, buf + 4);
+        if (sys_exists(path) == 1)      /* a file, not a folder          */
+        {
+            strcpy(name, buf + 4);
+            return 1;
+        }
+    }
+}
 
 static int found(long r, _DTA *old, char *name)
 {
@@ -219,7 +295,37 @@ static int found(long r, _DTA *old, char *name)
 int sys_dirfirst(const char *dir, const char *ext, char *name)
 {
     char pat[PATHMAX + 16];
-    _DTA *old = (_DTA *)Fgetdta();
+    _DTA *old;
+    long r;
+    size_t n;
+    if (dirh)
+    {
+        Dclosedir(dirh);
+        dirh = 0;
+    }
+    path_join(dirpath, dir, "");
+    if (!dirpath[0] || strlen(ext) >= sizeof dirext)
+    {
+        return 0;
+    }
+    strcpy(dirext, ext);
+    strcpy(pat, dirpath);
+    n = strlen(pat);
+    if (n > 3)
+    {
+        pat[n - 1] = 0;                 /* without the last '\'          */
+    }
+    r = Dopendir(pat, 0);
+    if (r != EINVFN)
+    {
+        if ((r & 0xFF000000L) == 0xFF000000L)
+        {
+            return 0;                   /* an error                      */
+        }
+        dirh = r;
+        return dir_next_long(name);
+    }
+    old = (_DTA *)Fgetdta();
     path_join(pat, dir, "*.");
     strcat(pat, ext);
     Fsetdta(&dta);
@@ -228,7 +334,12 @@ int sys_dirfirst(const char *dir, const char *ext, char *name)
 
 int sys_dirnext(char *name)
 {
-    _DTA *old = (_DTA *)Fgetdta();
+    _DTA *old;
+    if (dirh)
+    {
+        return dir_next_long(name);
+    }
+    old = (_DTA *)Fgetdta();
     Fsetdta(&dta);
     return found(Fsnext(), old, name);
 }

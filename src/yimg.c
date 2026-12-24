@@ -20,9 +20,11 @@ static const char e_full[] = "The file can't be written (disk full?)";
 static int be(const u8 *p) { return p[0] << 8 | p[1]; }
 static void put(u8 *p, long v) { p[0] = (u8)(v >> 8); p[1] = (u8)v; }
 
+/* from the name's own extension: not a dot in a folder's name */
 int img_type(const char *path)
 {
-    const char *e = strrchr(path, '.');
+    const char *n = strrchr(path, sys_sep), *e;
+    e = strrchr(n ? n + 1 : path, '.');
     if (!e) return IMG_NONE;
     if ((e[1] | 32) == 's' && (e[2] | 32) == 't' && !e[3]) return IMG_ST;
     if ((e[1] | 32) == 'm' && (e[2] | 32) == 's' && (e[3] | 32) == 'a' && !e[4]) return IMG_MSA;

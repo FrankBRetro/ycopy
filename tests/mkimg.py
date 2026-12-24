@@ -81,4 +81,5 @@ open(top + '/img/bighd.msa', 'wb').write(msa(fat12(B, 18, 2, 80, 1, 9, 224, 0xF0
 open(top + '/img/GAMES1.st', 'wb').write(fat12({'X.TXT': b'x'}, 10, 1, 82, 2, 5, 112, 0xF8))
 open(top + '/img/LOADER.ST', 'wb').write(rnd(80 * 9 * 512) * 2)
 open(top + '/img/JUNK.ST', 'wb').write(b'not an image')
-write(A, top + '/want/GAMES1'); write({'X.TXT': b'x'}, top + '/want/GAMES1_2'); write(B, top + '/want/BIGHD')
+open(top + '/img/My first long file name.v2.ST', 'wb').write(fat12({'L.TXT': b'long'}, 9, 2, 80, 2, 5, 112, 0xF9))
+write(A, top + '/want/GAMES1'); write({'X.TXT': b'x'}, top + '/want/GAMES1_2'); write(B, top + '/want/BIGHD'); write({'L.TXT': b'long'}, top + '/want/MYFIRSTL')

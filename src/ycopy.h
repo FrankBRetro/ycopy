@@ -53,9 +53,11 @@ int   sys_mkdir(const char *path);      /* 0: made                       */
 long  sys_free(const char *path);       /* KB on its drive, < 0: unknown */
 int   sys_onfloppy(const char *path);   /* path is on A: or B:           */
 int   sys_fullpath(const char *path);
+int   sys_namemax(const char *dir);      /* longest name there: 12 on TOS */
 long  sys_random(void);
 long  sys_ms(void);
-/* names in a folder, one at a time; the pattern is *.EXT, ext without '.' */
+/* files in a folder, one at a time, with long names where the drive has
+ * them; only those ending in .EXT (any case; ext without the '.') */
 int   sys_dirfirst(const char *dir, const char *ext, char *name);
 int   sys_dirnext(char *name);
 extern const char sys_sep;              /* '\\' or '/'                   */
