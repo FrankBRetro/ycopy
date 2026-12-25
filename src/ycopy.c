@@ -518,11 +518,40 @@ static void ask_wait(void)
     }
 }
 
+/* Files were made or changed on these drives: the desktop is told, so its
+ * windows show them (SH_WDRAW, word 3 the drive, 0 for A:).  Only where it
+ * runs beside YCopy. */
+#define SH_WDRAW 72
+
+static void tell_desktop(void)
+{
+    unsigned long bits = job.drives;
+    short m[8];
+    int d;
+    job.drives = 0;
+    if (!bits || aes_global[1] == 1 || apid == 0)
+    {
+        return;
+    }
+    for (d = 0; d < 32; d++)
+    {
+        if (bits >> d & 1)
+        {
+            memset(m, 0, sizeof m);
+            m[0] = SH_WDRAW;
+            m[1] = apid;
+            m[3] = (short)d;
+            appl_write(0, 16, m);
+        }
+    }
+}
+
 /* yjob.c: a job has ended */
 static void finished(void)
 {
     if (asked) { asked = W_NONE; wd_forget(&job); }
     if (mainw) { say(job.text); progress(); }
+    tell_desktop();
     if (job.rc >= RXS_RC_ERROR && !yc_waiting()) notice(job.text);
     yc_finished(port);
 }
@@ -869,6 +898,7 @@ static void show_state(void)
         text_obj(mainw, M_INFO, t, 60);
     }
     batch_preview();
+    tell_desktop();                     /* a batch: after each disk      */
     progress();
     if (busy) say(job.text);
 }

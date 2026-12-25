@@ -161,6 +161,8 @@ typedef struct {
     int  kind, wait;
     int  dev;                           /* the drive to write to         */
     int  dir;                           /* a disk: 1 read, 2 written     */
+    unsigned long drives;               /* changed: a bit each, A: is 0;
+                                           the program clears them      */
     long done, total;
     int  bad;                           /* sectors that can't be read    */
     u8   badseg[SEGS];

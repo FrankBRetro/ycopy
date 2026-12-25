@@ -40,6 +40,7 @@ static struct {
     int   warned;                       /* the original was still in     */
     int   notsub;                       /* it isn't ours to delete       */
     u32   sum;                          /* batch: same disk again?       */
+    unsigned long touch;                /* drives written to so far      */
     int   polled, away;                 /* batch: the drive was empty    */
     u8    boot[SEC];
     /* extracting */
@@ -51,6 +52,27 @@ static struct {
     u32   left;
     char  path[PATHMAX + 16];
 } z;
+
+/* a drive's files are to change: the desktop is told when the job ends */
+static void touch(const char *path)
+{
+    int c = path[0] >= 'a' && path[0] <= 'z' ? path[0] - 32 : path[0];
+    if (path[1] == ':' && c >= 'A' && c <= 'Z')
+    {
+        z.touch |= 1UL << (c - 'A');
+    }
+}
+
+static void touch_floppy(int dev)
+{
+    z.touch |= 1UL << dev;
+}
+
+static void touched(void)               /* to the program                */
+{
+    job.drives |= z.touch;
+    z.touch = 0;
+}
 
 static long sectors(void) { return (long)geom_units(&z.g) * z.g.spt; }
 
@@ -139,6 +161,7 @@ static void end(int rc, const char *text)
     strncpy(keep, text, sizeof keep - 1);
     keep[sizeof keep - 1] = 0;
     close_all();
+    touched();
     strcpy(job.text, keep);
     job.rc = rc;
     job.wait = W_NONE;
@@ -309,6 +332,7 @@ static void step_open(void)
         end(RXS_RC_ERROR, "There isn't room on the hard disk for the image");
         return;
     }
+    touch(z.tmp);
     e = img_create(&z.out, z.tmp, type, &z.g);
     if (e) { end(RXS_RC_ERROR, e); return; }
     z.outopen = 1;
@@ -424,6 +448,7 @@ static void step_start(void)            /* an image is to be written     */
     }
     z.warned = 0;
     job.dir = 2;
+    touch_floppy(z.dev);
     job.total = geom_units(&z.g);
     job.done = 0;
     if (z.r.kind != J_COPY) { job.bad = 0; memset(job.badseg, 0, sizeof job.badseg); }
@@ -592,6 +617,7 @@ static void batch_done(void)
     strcpy(lastname, z.tmp);
     strcpy(job.result, z.tmp);
     cfg.bnext++;
+    touched();                          /* each disk, not just the last  */
     if (z.r.port) {
         sprintf(job.text, "Disk saved, %s", badtext());
         end(job.bad ? RXS_RC_WARN : 0, job.text);
@@ -744,6 +770,7 @@ static const char *start_extract(void)
     e = fat_open(&z.fat, &z.im);
     if (e) return e;
     z.fatopen = 1;
+    touch(z.r.dst);
     if (!make_path(z.r.dst)) return "The folder can't be made";
     walk_start(&z.walk, &z.fat);
     z.g = z.im.g;
@@ -769,6 +796,7 @@ static const char *start_convert(void)
     geom_known(1);
     if (img_type(z.r.dst) == IMG_ST && !room_for(z.r.dst, sectors() / 2 + 8))
         return "There isn't room for the image";
+    touch(z.r.dst);
     e = img_create(&z.out, z.r.dst, img_type(z.r.dst), &z.g);
     if (e) return e;
     z.outopen = 1;
@@ -837,6 +865,7 @@ static const char *begin(void)
         geom_known(1);
         job.total = geom_units(&z.g);
         job.dir = 2;
+        touch_floppy(z.dev);
         drive(1);
         z.step = S_FORMAT;
         return 0;
