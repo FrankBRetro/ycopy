@@ -344,11 +344,21 @@ static void draw(WDIALOG *d, const GRECT *area)
 {
     GRECT r, a, wk;
     int top = is_top(d->handle);
-    OBJECT *t = d->iconic ? rs_dialog(d->icon) : d->t;
+    OBJECT *t = d->iconic ? rs_dialog(d->icon) : d->t, edge;
     if (!t)
         return;
     wind_get_grect(d->handle, WF_WORKXYWH, &wk);
     a = area ? *area : wk;
+    edge = t[0];                    /* the window is 3 dots larger on each side: as the dialog, but without its frame */
+    edge.ob_next = edge.ob_head = edge.ob_tail = -1;
+    edge.ob_type = G_BOX;
+    edge.ob_flags |= LASTOB;
+    edge.ob_state &= ~(OUTLINED | SHADOWED);
+    edge.ob_spec.index &= ~0xff0000L;
+    edge.ob_x = wk.g_x;
+    edge.ob_y = wk.g_y;
+    edge.ob_width = wk.g_w;
+    edge.ob_height = wk.g_h;
     if (d->iconic) {                /* the icon in the middle of its window */
         t[0].ob_x = wk.g_x;
         t[0].ob_y = wk.g_y;
@@ -370,8 +380,11 @@ static void draw(WDIALOG *d, const GRECT *area)
     }
     wind_get_grect(d->handle, WF_FIRSTXYWH, &r);
     while (r.g_w && r.g_h) {
-        if (rc_intersect(&a, &r) && rc_intersect(&desk, &r))
+        if (rc_intersect(&a, &r) && rc_intersect(&desk, &r)) {
+            if (!d->iconic)
+                objc_draw_grect(&edge, 0, 0, &r);
             objc_draw_grect(t, 0, 8, &r);
+        }
         wind_get_grect(d->handle, WF_NEXTXYWH, &r);
     }
     if (top && !d->iconic)
